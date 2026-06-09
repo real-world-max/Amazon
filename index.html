@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Amazon Rainforest Scene</title>
+    <style>
+        /* CSS: स्क्रीन को पूरा ब्लैक और फुलस्क्रीन सेट करने के लिए */
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #020d04; /* गहरा हरा/काला जंगल थीम */
+            font-family: sans-serif;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #55ff55;
+            font-size: 20px;
+            pointer-events: none;
+        }
+    </style>
+    <!-- Three.js और OrbitControls (कैमरा हिलाने के लिए) की लाइब्रेरी लोड कर रहे हैं -->
+    <script src="https://cloudflare.com"></script>
+    <script src="https://jsdelivr.net"></script>
+</head>
+<body>
+
+    <div id="loading">जंगल जनरेट हो रहा है... स्क्रीन छुएं</div>
+    <div id="canvas-container"></div>
+
+    <script>
+        // JavaScript & WebGL: 3D एनवायरनमेंट सेट करना
+        const container = document.getElementById('canvas-container');
+        const loading = document.getElementById('loading');
+        
+        // 1. सीन, कैमरा और रेंडरर बनाना
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x010a03);
+        scene.fog = new THREE.FogExp2(0x0a1e0f, 0.03); // जंगल की धुंध (Fog Effect)
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 5, 15);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // मोबाइल पर स्मूथ चलाने के लिए
+        renderer.shadowMap.enabled = true;
+        container.appendChild(renderer.domElement);
+
+        // मोबाइल टच कंट्रोल (उंगली से घुमाने के लिए)
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05; // जमीन के अंदर कैमरा जाने से रोकने के लिए
+
+        // 2. रोशनी (Lights) - पेड़ के पीछे से आती धूप
+        const ambientLight = new THREE.AmbientLight(0x113311, 1.5);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfffcaa, 2.5);
+        sunLight.position.set(5, 20, -10);
+        sunLight.castShadow = true;
+        scene.add(sunLight);
+
+        // 3. ऊबड़-खाबड़ ज़मीन (Rainforest Ground)
+        const groundGeo = new THREE.PlaneGeometry(100, 100, 64, 64);
+        
+        // प्रोसीजरल गणित से जमीन को ऊपर-नीचे (ऊबड़-खाबड़) करना
+        const pos = groundGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            const vx = pos.getX(i);
+            const vy = pos.getY(i);
+            const z = Math.sin(vx * 0.2) * Math.cos(vy * 0.2) * 0.5 + Math.sin(vx * 0.05) * 1.5;
+            pos.setZ(i, z);
+        }
+        groundGeo.computeVertexNormals();
+
+        const groundMat = new THREE.MeshStandardMaterial({
+            color: 0x1a3311,
+            roughness: 0.9,
+            metalness: 0.1,
+            flatShading: true
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // 4. मुख्य विशाल पेड़ (The Massive Tree from the Image)
+        function createMainTree() {
+            const treeGroup = new THREE.Group();
+
+            // पेड़ का मुख्य तना (Cylinder के बजाय कस्टमाइज्ड शेप)
+            const trunkGeo = new THREE.CylinderGeometry(1.2, 2.5, 18, 16, 16);
+            
+            // तने को थोड़ा टेढ़ा और जड़ों की तरफ चौड़ा (Flared) बनाना
+            const tPos = trunkGeo.attributes.position;
+            for(let i=0; i<tPos.count; i++) {
+                let y = tPos.getY(i);
+                if(y < -5) { // जड़ के पास
+                    let x = tPos.getX(i);
+                    let z = tPos.getZ(i);
+                    tPos.setX(i, x * 1.6);
+                    tPos.setZ(i, z * 1.6);
+                }
+            }
+            trunkGeo.computeVertexNormals();
+
+            // काई और छाल का मिक्स मटेरियल (Moss & Bark Texture)
+            const trunkMat = new THREE.MeshStandardMaterial({
+                color: 0x4a3b2c,
+                roughness: 0.9,
+                flatShading: true
+            });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 8;
+            trunk.castShadow = true;
+            treeGroup.add(trunk);
+
+            // काई का हरा पैच (Procedural Moss Shader Effect)
+            const mossGeo = new THREE.CylinderGeometry(1.25, 2.3, 10, 16, 1);
+            const mossMat = new THREE.MeshStandardMaterial({ color: 0x557a2b, roughness: 1.0 });
+            const moss = new THREE.Mesh(mossGeo, mossMat);
+            moss.position.y = 4;
+            treeGroup.add(moss);
+
+            // ऊपर की घनी पत्तियां (Foliage)
+            const leavesCount = 5;
+            for(let i=0; i<leavesCount; i++) {
+                const leavesGeo = new THREE.SphereGeometry(4 - (i*0.5), 8, 8);
+                const leavesMat = new THREE.MeshStandardMaterial({ color: 0x0f3d14, roughness: 0.6 });
+                const leaves = new THREE.Mesh(leavesGeo, leavesMat);
+                leaves.position.y = 14 + (i * 2);
+                leaves.position.x = Math.sin(i) * 1;
+                treeGroup.add(leaves);
+            }
+
+            treeGroup.position.set(4, 0, 2); // इमेज की तरह दाईं ओर सेट किया
+            scene.add(treeGroup);
+        }
+        createMainTree();
+
+        // 5. बैकग्राउंड के छोटे पेड़ और झाड़ियां (Procedural Forest Generation)
+        function generateBackgroundForest() {
+            const count = 60;
+            for(let i=0; i<count; i++) {
+                const h = 5 + Math.random() * 10;
+                const tGeo = new THREE.CylinderGeometry(0.1, 0.4, h, 6);
+                const tMat = new THREE.MeshStandardMaterial({ color: 0x2e1d0b, roughness: 0.9 });
+                const tMesh = new THREE.Mesh(tGeo, tMat);
+
+                const lGeo = new THREE.ConeGeometry(2, 4, 5);
+                const lMat = new THREE.MeshStandardMaterial({ color: 0x0a290d, roughness: 0.8 });
+                const lMesh = new THREE.Mesh(lGeo, lMat);
+                lMesh.position.y = h/2;
+
+                const singleTree = new THREE.Group();
+                singleTree.add(tMesh);
+                singleTree.add(lMesh);
+
+                // पेड़ों को बेतरतीब ढंग से फैलाना
+                let x = (Math.random() - 0.5) * 60;
+                let z = (Math.random() - 0.5) * 60 - 20; // कैमरे के पीछे कम, आगे ज्यादा
+                
+                // मुख्य पेड़ के ऊपर ओवरलैप न हो
+                if(Math.abs(x - 4) > 4 || Math.abs(z - 2) > 4) {
+                    singleTree.position.set(x, h/2 - 1, z);
+                    scene.add(singleTree);
+                }
+            }
+        }
+        generateBackgroundForest();
+
+        // 6. हवा में तैरते जुगनू/प्रकाश कण (Fireflies/Light Particles)
+        const pGeo = new THREE.BufferGeometry();
+        const pCount = 200;
+        const pPos = new Float32Array(pCount * 3);
+
+        for(let i=0; i<pCount*3; i+=3) {
+            pPos[i] = (Math.random() - 0.5) * 50;
+            pPos[i+1] = Math.random() * 15;
+            pPos[i+2] = (Math.random() - 0.5) * 50;
+        }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        const pMat = new THREE.PointsMaterial({ color: 0xaaff55, size: 0.15, transparent: true, opacity: 0.8 });
+        const fireflies = new THREE.Points(pGeo, pMat);
+        scene.add(fireflies);
+
+        loading.style.display = 'none';
+
+        // 7. एनिमेशन लूप (हवा से हिलना और रेंडर होना)
+        let clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const time = clock.getElapsedTime();
+            
+            // जुगनू को हवा में थोड़ा तैराना
+            fireflies.position.y = Math.sin(time * 0.5) * 0.2;
+            fireflies.rotation.y = time * 0.02;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // स्क्रीन साइज बदलने पर एडजस्ट करना
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
+
